@@ -1,0 +1,25 @@
+[project]
+name = "goit-authonomous-agent-design-homework2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "arlien3560", email = "kateryna.redko90@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "chromadb>=1.5.9",
+    "langchain>=1.7.0",
+    "langchain-core>=1.9.5",
+    "langchain-openai>=1.8.10",
+    "langgraph>=1.3.4",
+    "langgraph-checkpoint-sqlite>=3.2.0",
+    "pydantic>=2.0",
+]
+
+[project.scripts]
+goit-authonomous-agent-design-homework2 = "goit_authonomous_agent_design_homework2:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
