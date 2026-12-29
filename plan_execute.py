@@ -123,9 +123,21 @@ def executor_node(state: PlanExecuteState) -> dict:
 
 # ── Replanner Node ───────────────────────────────────────────────
 MAX_REPLANS = 5  # максимум перепланувань за один запуск
-# Кожен крок = 2 супершаги (executor + replanner), + planner і responder.
+# Кожен крок = 2 супершаги (executor + replanner), + planner.
 # Запас на до 5 кроків у початковому плані та в кожному з MAX_REPLANS перепланувань.
-RECURSION_LIMIT = 2 + 2 * 5 * (MAX_REPLANS + 1)
+RECURSION_LIMIT = 1 + 2 * 5 * (MAX_REPLANS + 1)
+
+
+def _final_answer(state: PlanExecuteState) -> AIMessage:
+    """Формує фінальну відповідь користувачу на основі результатів кроків."""
+    messages = state.get('messages') or []
+    task = messages[0].content if messages else ''
+    response = llm.invoke(
+        f'Задача користувача: <<<{task}>>>\n'
+        f'Результати виконаних кроків:\n{_format_results(state.get("results", []))}\n\n'
+        f'Сформулюй фінальну відповідь користувачу на основі цих результатів.'
+    )
+    return AIMessage(content=response.text)
 
 
 def replanner_node(state: PlanExecuteState) -> dict:
@@ -133,7 +145,10 @@ def replanner_node(state: PlanExecuteState) -> dict:
     plan = state['plan']
     step_idx = state['current_step']
     if step_idx >= len(plan):
-        return {'completed': True}
+        return {
+            'completed': True,
+            'messages': [AIMessage(content='Завершено: усі кроки плану виконано'), _final_answer(state)],
+        }
 
     decision = replanner_llm.invoke(
         f'Ціль: {state.get("goal", "")}\n'
@@ -144,7 +159,10 @@ def replanner_node(state: PlanExecuteState) -> dict:
     )
 
     if decision.action == 'finish':
-        return {'completed': True, 'messages': [AIMessage(content=f'Завершено: {decision.reasoning}')]}
+        return {
+            'completed': True,
+            'messages': [AIMessage(content=f'Завершено: {decision.reasoning}'), _final_answer(state)],
+        }
     replan_count = state.get('replan_count', 0)
     if decision.action == 'replan' and decision.updated_steps:
         if replan_count >= MAX_REPLANS:
@@ -154,27 +172,17 @@ def replanner_node(state: PlanExecuteState) -> dict:
             'plan': decision.updated_steps,
             'current_step': 0,
             'replan_count': replan_count + 1,
-            'messages': [AIMessage(content=f'Перепланування {replan_count + 1}/{MAX_REPLANS}: {decision.reasoning}')],
+            'messages': [AIMessage(
+                content=f'Перепланування {replan_count + 1}/{MAX_REPLANS}: {decision.reasoning}\n'
+                        'Новий план:\n' + '\n'.join(f'{i}. {s}' for i, s in enumerate(decision.updated_steps, 1))
+            )],
         }
-    return {}  # continue
-
-
-# ── Responder Node ───────────────────────────────────────────────
-def responder_node(state: PlanExecuteState) -> dict:
-    """Формує фінальну відповідь користувачу на основі результатів кроків."""
-    messages = state.get('messages') or []
-    task = messages[0].content if messages else ''
-    response = llm.invoke(
-        f'Задача користувача: <<<{task}>>>\n'
-        f'Результати виконаних кроків:\n{_format_results(state.get("results", []))}\n\n'
-        f'Сформулюй фінальну відповідь користувачу на основі цих результатів.'
-    )
-    return {'messages': [AIMessage(content=response.text)]}
+    return {'messages': [AIMessage(content=f'Продовжую: {decision.reasoning}')]}  # continue
 
 
 # ── Router ───────────────────────────────────────────────────────
-def should_end(state: PlanExecuteState) -> Literal['executor', 'responder']:
-    return 'responder' if state.get('completed') else 'executor'
+def should_end(state: PlanExecuteState) -> Literal['executor', '__end__']:
+    return END if state.get('completed') else 'executor'
 
 
 # ── Граф ─────────────────────────────────────────────────────────
@@ -182,40 +190,54 @@ graph = StateGraph(PlanExecuteState)
 graph.add_node('planner', planner_node)
 graph.add_node('executor', executor_node)
 graph.add_node('replanner', replanner_node)
-graph.add_node('responder', responder_node)
 
 graph.add_edge(START, 'planner')
 graph.add_edge('planner', 'executor')
 graph.add_edge('executor', 'replanner')
 graph.add_conditional_edges('replanner', should_end)
-graph.add_edge('responder', END)
 
 app = graph.compile()
+
+PREVIEW_CHARS = 400  # результати tools (XML карт) довгі — у консоль виводимо лише початок
+
+
+def _preview(text: str) -> str:
+    return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS] + f'… [ще {len(text) - PREVIEW_CHARS} символів]'
+
 
 if __name__ == '__main__':
     CASES = [
         # простий: усі дані є, одне питання про характер → get_location + get_natal
         'Мене звати Олена, я народилася 15 березня 1995 року о 14:20 у Львові. Опиши мій характер.',
-        # # середній: місто з неоднозначною назвою → get_location з country_code
-        ('Я Андрій, народився 3 липня 1988 року о 22:45 в Олександрії (Кіровоградська область). '
-        'Які мої сильні та слабкі сторони?'),
-        # # середній: немає часу народження → перевірка, як план/replan впорається з неповними даними
+        # середній: немає часу народження → перевірка, як план/replan впорається з неповними даними
         'Я Марія, народилася 21 вересня 1992 року в Києві, точного часу не знаю. Які в мене таланти?',
-        # # складний: дві особи → дві пари get_location + get_natal і порівняння
+        # складний: дві особи → дві пари get_location + get_natal і порівняння
         ('Порівняй характери: я — Ігор, 12 січня 1985 року о 08:10, Дніпро; моя дружина — Світлана, '
-        '30 серпня 1987 року о 17:35, Харків. У чому ми схожі, а в чому відрізняємось?'),
-        # Складний: питання про прогноз → get_location + get_natal + get_solar
+         '30 серпня 1987 року о 17:35, Харків. У чому ми схожі, а в чому відрізняємось?'),
+        # складний: питання про прогноз → get_location + get_natal + get_solar_return
         ('Я народився 7 грудня 1990 року в 03:00 у місті Одесі. Хочу зробити для себе аналіз '
-        'своєї особистості та прогноз на 2026-2027 рік. Найцікавіше дізнатись саме про особисте '
-        'життя та кар’єру.'),
+         'своєї особистості та прогноз на 2026-2027 рік. Найцікавіше дізнатись саме про особисте '
+         'життя та кар’єру.'),
     ]
 
     for case in CASES:
-        print('\n' + '-' * 80 + '\n')
-        print(f'Питання: {case}\n')
-        result = app.invoke(
+        print('\n' + '=' * 80)
+        print(f'Питання: {case}')
+        # stream_mode='updates' віддає оновлення state після кожного вузла,
+        # тож видно генерацію плану, виконання кожного кроку та рішення replanner
+        for update in app.stream(
             {'messages': [HumanMessage(content=case)]},
             config={'recursion_limit': RECURSION_LIMIT},
-        )
-        final_answer = result['messages'][-1].content
-        print(f'Відповідь: {final_answer}')
+            stream_mode='updates',
+        ):
+            for node, node_update in update.items():
+                messages = (node_update or {}).get('messages', [])
+                if not messages:
+                    continue
+                *steps, last = messages
+                for msg in steps:
+                    print(f'\n[{node}] {_preview(msg.content)}')
+                if node == 'replanner' and node_update.get('completed'):
+                    print(f'\nВідповідь:\n{last.content}')
+                else:
+                    print(f'\n[{node}] {_preview(last.content)}')
