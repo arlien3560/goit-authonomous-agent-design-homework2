@@ -3,7 +3,7 @@ import os
 from typing import Annotated, Literal, TypedDict
 
 from dotenv import load_dotenv
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
@@ -123,6 +123,9 @@ def executor_node(state: PlanExecuteState) -> dict:
 
 # ── Replanner Node ───────────────────────────────────────────────
 MAX_REPLANS = 5  # максимум перепланувань за один запуск
+# Кожен крок = 2 супершаги (executor + replanner), + planner і responder.
+# Запас на до 5 кроків у початковому плані та в кожному з MAX_REPLANS перепланувань.
+RECURSION_LIMIT = 2 + 2 * 5 * (MAX_REPLANS + 1)
 
 
 def replanner_node(state: PlanExecuteState) -> dict:
@@ -210,6 +213,9 @@ if __name__ == '__main__':
     for case in CASES:
         print('\n' + '-' * 80 + '\n')
         print(f'Питання: {case}\n')
-        result = app.invoke({'messages': [AIMessage(content=case)]})
+        result = app.invoke(
+            {'messages': [HumanMessage(content=case)]},
+            config={'recursion_limit': RECURSION_LIMIT},
+        )
         final_answer = result['messages'][-1].content
         print(f'Відповідь: {final_answer}')
