@@ -7,6 +7,8 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
+import sqlite3
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 import tools
 
@@ -198,15 +200,17 @@ graph.add_conditional_edges('replanner', should_end)
 
 app = graph.compile()
 
-PREVIEW_CHARS = 400  # результати tools (XML карт) довгі — у консоль виводимо лише початок
+conn = sqlite3.connect('agent_state.db', check_same_thread=False)
+saver = SqliteSaver(conn)
+app_with_memory = graph.compile(checkpointer=saver)
 
+
+PREVIEW_CHARS = 400  # результати tools (XML карт) довгі — у консоль виводимо лише початок
 
 def _preview(text: str) -> str:
     return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS] + f'… [ще {len(text) - PREVIEW_CHARS} символів]'
 
-
-if __name__ == '__main__':
-    CASES = [
+CASES = [
         # простий: усі дані є, одне питання про характер → get_location + get_natal
         'Мене звати Олена, я народилася 15 березня 1995 року о 14:20 у Львові. Опиши мій характер.',
         # середній: немає часу народження → перевірка, як план/replan впорається з неповними даними
@@ -220,15 +224,16 @@ if __name__ == '__main__':
          'життя та кар’єру.'),
     ]
 
+def task_one():
     for case in CASES:
         print('\n' + '=' * 80)
         print(f'Питання: {case}')
         # stream_mode='updates' віддає оновлення state після кожного вузла,
         # тож видно генерацію плану, виконання кожного кроку та рішення replanner
         for update in app.stream(
-            {'messages': [HumanMessage(content=case)]},
-            config={'recursion_limit': RECURSION_LIMIT},
-            stream_mode='updates',
+                {'messages': [HumanMessage(content=case)]},
+                config={'recursion_limit': RECURSION_LIMIT},
+                stream_mode='updates',
         ):
             for node, node_update in update.items():
                 messages = (node_update or {}).get('messages', [])
@@ -241,3 +246,97 @@ if __name__ == '__main__':
                     print(f'\nВідповідь:\n{last.content}')
                 else:
                     print(f'\n[{node}] {_preview(last.content)}')
+
+
+# ── Завдання 2: persistence через SqliteSaver ────────────────────
+# Демонстрація розбита на два ОКРЕМІ запуски процесу:
+#   uv run python plan_execute.py task2-start   — старт двох сесій і "падіння" посередині плану
+#   uv run python plan_execute.py task2-resume  — новий процес відновлює стан з agent_state.db і продовжує
+SESSION_1 = {'configurable': {'thread_id': 'session-001'}, 'recursion_limit': RECURSION_LIMIT}
+SESSION_2 = {'configurable': {'thread_id': 'session-002'}, 'recursion_limit': RECURSION_LIMIT}
+MAX_STEPS = 1  # скільки кроків executor виконати до "падіння" процесу
+
+
+def _print_update(node: str, node_update: dict | None) -> None:
+    """Вивести повідомлення, які додав вузол."""
+    for msg in (node_update or {}).get('messages', []):
+        print(f'\n[{node}] {_preview(msg.content)}')
+
+
+def _run_until_crash(task: str, config: dict) -> None:
+    """Запустити граф і перервати його після MAX_STEPS кроків executor (імітація падіння)."""
+    thread_id = config['configurable']['thread_id']
+    saver.delete_thread(thread_id)  # чистий старт, щоб демо було відтворюваним
+    print(f'\n{"-" * 80}\nСтарт {thread_id}: {task}')
+    executed = 0
+    # durability='sync' — checkpoint записується у файл одразу після кожного вузла
+    for update in app_with_memory.stream(
+            {'messages': [HumanMessage(content=task)]},
+            config=config,
+            stream_mode='updates',
+            durability='sync',
+    ):
+        for node, node_update in update.items():
+            _print_update(node, node_update)
+            executed += node == 'executor'
+        if executed >= MAX_STEPS:
+            print(f'\n!!! {thread_id}: процес зупинено після {executed} кроку(ів) executor')
+            return
+
+
+def _print_saved_state(config: dict) -> None:
+    """Показати стан сесії, прочитаний з agent_state.db."""
+    thread_id = config['configurable']['thread_id']
+    snapshot = app_with_memory.get_state(config)
+    values = snapshot.values
+    print(f'\n{"-" * 80}\nЗбережений стан {thread_id}:')
+    if not values:
+        print('  стан порожній (сесії з таким thread_id ще не було)')
+        return
+    plan = values.get('plan', [])
+    print(f'  задача: {values["messages"][0].content}')
+    print(f'  план: {plan}')
+    print(f'  current_step: {values.get("current_step")}/{len(plan)}')
+    print(f'  results: {[_preview(r) for r in values.get("results", [])]}')
+    print(f'  completed: {values.get("completed", False)}')
+    print(f'  наступний вузол: {snapshot.next or "— (граф завершено)"}')
+
+
+def task_two_start() -> None:
+    """Перший запуск: дві незалежні сесії, обидві перериваються посередині плану."""
+    _run_until_crash(CASES[0], SESSION_1)
+    _run_until_crash(CASES[3], SESSION_2)
+    _print_saved_state(SESSION_1)
+    _print_saved_state(SESSION_2)
+    print('\nТепер перезапустіть програму: uv run python plan_execute.py task2-resume')
+
+
+def task_two_resume() -> None:
+    """Другий запуск (новий процес): відновлення session-001 з checkpoint і перевірка незалежності сесій."""
+    # 1. Стан відновлено з файлу: план і результати першого запуску на місці
+    _print_saved_state(SESSION_1)
+    _print_saved_state(SESSION_2)
+
+    # 2. Продовжуємо session-001: input=None означає "продовжити з останнього checkpoint",
+    #    тому planner не запускається повторно, а виконання йде з наступного вузла
+    print(f'\n{"-" * 80}\nПродовжую session-001 з checkpoint')
+    for update in app_with_memory.stream(None, config=SESSION_1, stream_mode='updates', durability='sync'):
+        for node, node_update in update.items():
+            _print_update(node, node_update)
+
+    # 3. Незалежність thread_id: session-001 завершена, session-002 лишилась на тому ж кроці,
+    #    а нова сесія не бачить нічого з попередніх
+    _print_saved_state(SESSION_1)
+    _print_saved_state(SESSION_2)
+    _print_saved_state({'configurable': {'thread_id': 'session-new'}})
+
+
+if __name__ == '__main__':
+    import sys
+
+    mode = sys.argv[1] if len(sys.argv) > 1 else 'task1'
+    {
+        'task1': task_one,
+        'task2-start': task_two_start,
+        'task2-resume': task_two_resume,
+    }[mode]()
