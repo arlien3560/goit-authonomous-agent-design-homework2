@@ -9,7 +9,9 @@ EMBEDDING_MODEL = 'paraphrase-multilingual-MiniLM-L12-v2'
 embedding_function = SentenceTransformerEmbeddingFunction(model_name=EMBEDDING_MODEL)
 
 chroma_client = chromadb.Client()
-knowledge_base = chroma_client.create_collection('domain_knowledge', embedding_function=embedding_function)
+# get_or_create + upsert: модуль можна імпортувати повторно (python knowledge.py імпортує його
+# ще раз через plan_execute), а in-memory клієнт ChromaDB спільний на весь процес
+knowledge_base = chroma_client.get_or_create_collection('domain_knowledge', embedding_function=embedding_function)
 
 # Документи астрологічної бази знань (≥8 штук, 2-5 речень кожен).
 # Довідкова інформація, яку tools не розраховують: значення планет, знаків, домів,
@@ -113,7 +115,7 @@ documents = [
 ]
 doc_ids = [f'doc_{i}' for i in range(len(documents))]
 
-knowledge_base.add(documents=documents, ids=doc_ids)
+knowledge_base.upsert(documents=documents, ids=doc_ids)
 print(f'Knowledge base: {knowledge_base.count()} documents loaded')
 
 
@@ -201,7 +203,7 @@ def check_agent_runs(plan_execute) -> bool:
                     print(f'\n[{node}] {plan_execute._preview(msg.content)}')
                 # executor пише результати як 'Крок "...": <tool>: <результат>'
                 for entry in (node_update or {}).get('results', []):
-                    used_tools += [name for name in plan_execute.tools_by_name if f': {name}:' in entry]
+                    used_tools += [t.name for t in plan_execute.AGENT_TOOLS if f': {t.name}:' in entry]
         used_rag = 'search_knowledge' in used_tools
         ok = used_rag == expects_rag
         all_ok &= ok
@@ -211,18 +213,12 @@ def check_agent_runs(plan_execute) -> bool:
 
 
 if __name__ == '__main__':
+    # search_knowledge уже входить у plan_execute.AGENT_TOOLS
     import plan_execute
-
-    # Додаємо search_knowledge до tools агента: planner бачить його в списку інструментів,
-    # executor може його викликати. Вузли читають ці змінні модуля під час виконання.
-    agent_tools = [*plan_execute.tools.ASTRO_TOOLS, search_knowledge]
-    plan_execute.executor_llm = plan_execute.llm.bind_tools(agent_tools)
-    plan_execute.tools_by_name = {t.name: t for t in agent_tools}
-    plan_execute.tools_list = '\n'.join(f'- {t.name}: {t.description}' for t in agent_tools)
 
     checks = {
         'search_knowledge повертає релевантні документи': check_rag_search(),
-        'LLM обирає tool відповідно до запиту': check_tool_choice(plan_execute.executor_llm),
+        'LLM обирає tool відповідно до запиту': check_tool_choice(plan_execute.llm.bind_tools(plan_execute.AGENT_TOOLS)),
         'агент сам вирішує, коли потрібен RAG': check_agent_runs(plan_execute),
     }
     print('\n' + '=' * 80 + '\nПідсумок:')

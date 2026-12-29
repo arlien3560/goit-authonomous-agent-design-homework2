@@ -29,6 +29,24 @@ MIN_YEAR = 1900
 MAX_YEAR = 2100
 
 
+# ── Спільні валідатори (використовуються і в hitl.py) ────────────
+def check_min_length(value: str, min_length: int = 2) -> str:
+    """Текстове поле має містити щонайменше min_length символів."""
+    if len(value) < min_length:
+        raise ValueError(f'Значення повинно містити мінімум {min_length} символи')
+    return value
+
+
+def parse_datetime(value: str | DateTime) -> DateTime:
+    """Розібрати дату й час у форматі YYYY-MM-DD HH:MM."""
+    if isinstance(value, DateTime):
+        return value
+    try:
+        return DateTime.strptime(str(value).strip(), BIRTH_FORMAT)
+    except ValueError:
+        raise ValueError('Невірний формат дати. Використовуйте YYYY-MM-DD HH:MM')
+
+
 # ── Pydantic-схеми ───────────────────────────────────────────────
 class BirthData(BaseModel):
     """Дані народження: спільна основа для всіх трьох tools."""
@@ -53,19 +71,12 @@ class BirthData(BaseModel):
     @field_validator('name', 'city')
     @classmethod
     def text_not_empty(cls, value: str) -> str:
-        if len(value) < 2:
-            raise ValueError('Значення повинно містити мінімум 2 символи')
-        return value
+        return check_min_length(value)
 
     @field_validator('birth_datetime', mode='before')
     @classmethod
     def parse_birth_datetime(cls, value: str | DateTime) -> DateTime:
-        if isinstance(value, DateTime):
-            return value
-        try:
-            return DateTime.strptime(str(value).strip(), BIRTH_FORMAT)
-        except ValueError:
-            raise ValueError('Невірний формат дати. Використовуйте YYYY-MM-DD HH:MM')
+        return parse_datetime(value)
 
     @field_validator('birth_datetime')
     @classmethod

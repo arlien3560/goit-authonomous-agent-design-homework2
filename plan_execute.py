@@ -1,5 +1,6 @@
 import operator
 import os
+from collections.abc import Callable
 from typing import Annotated, Literal, TypedDict
 
 from dotenv import load_dotenv
@@ -11,6 +12,7 @@ import sqlite3
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 import tools
+from knowledge import search_knowledge
 
 load_dotenv()
 
@@ -54,10 +56,9 @@ llm = ChatOpenAI(
 )
 planner_llm = llm.with_structured_output(Plan)
 replanner_llm = llm.with_structured_output(ReplanDecision)
-executor_llm = llm.bind_tools(tools.ASTRO_TOOLS)  # біндимо один раз, а не на кожен крок
 
-tools_by_name = {t.name: t for t in tools.ASTRO_TOOLS}
-tools_list = '\n'.join(f'- {t.name}: {t.description}' for t in tools.ASTRO_TOOLS)
+# Tools агента: розрахункові astro-tools + RAG по базі знань (Завдання 3)
+AGENT_TOOLS = [*tools.ASTRO_TOOLS, search_knowledge]
 
 
 def _format_results(results: list[str]) -> str:
@@ -65,62 +66,82 @@ def _format_results(results: list[str]) -> str:
 
 
 # ── Planner Node ─────────────────────────────────────────────────
-def planner_node(state: PlanExecuteState) -> dict:
-    """Генерує план виконання задачі."""
-    messages = state.get('messages') or []
-    task = messages[0].content if messages else ''
-    plan = planner_llm.invoke(
-        input=f'Створи план для виконання задачі: <<<{task}>>>\n'
-        f'Доступні інструменти:\n{tools_list}\n'
-        f'Розбий на 2-5 конкретних кроків. Кожен крок має викликати один із доступних інструментів.'
-    )
-    return {
-        'goal': plan.goal,
-        'plan': plan.steps,
-        'current_step': 0,
-        'completed': False,
-        'messages': [AIMessage(content='План:\n' + '\n'.join(f'{i}. {s}' for i, s in enumerate(plan.steps, 1)))],
-    }
+def make_planner(agent_tools: list) -> Callable[[PlanExecuteState], dict]:
+    """Створити planner, який бачить у промпті переданий список tools."""
+    tools_list = '\n'.join(f'- {t.name}: {t.description}' for t in agent_tools)
+
+    def planner_node(state: PlanExecuteState) -> dict:
+        """Генерує план виконання задачі."""
+        messages = state.get('messages') or []
+        task = messages[0].content if messages else ''
+        plan = planner_llm.invoke(
+            input=f'Створи план для виконання задачі: <<<{task}>>>\n'
+            f'Доступні інструменти:\n{tools_list}\n'
+            f'Розбий на 2-5 конкретних кроків. Кожен крок має викликати один із доступних інструментів.'
+        )
+        return {
+            'goal': plan.goal,
+            'plan': plan.steps,
+            'current_step': 0,
+            'completed': False,
+            'messages': [AIMessage(content='План:\n' + '\n'.join(f'{i}. {s}' for i, s in enumerate(plan.steps, 1)))],
+        }
+
+    return planner_node
 
 
 # ── Executor Node ────────────────────────────────────────────────
-def _run_tool_calls(tool_calls: list[dict]) -> list[str]:
-    outputs = []
-    for tc in tool_calls:
+# guard(tool_call) викликається перед кожним tool (використовується в HITL):
+#   None   — виконати tool з аргументами від LLM;
+#   dict   — виконати tool з цими аргументами (затверджені або змінені людиною);
+#   рядок  — НЕ виконувати tool, записати цей рядок як результат.
+ToolGuard = Callable[[dict], str | dict | None]
+
+
+def make_executor(agent_tools: list, guard: ToolGuard | None = None) -> Callable[[PlanExecuteState], dict]:
+    """Створити executor, що виконує один крок плану через передані tools."""
+    executor_llm = llm.bind_tools(agent_tools)  # біндимо один раз, а не на кожен крок
+    tools_by_name = {t.name: t for t in agent_tools}
+
+    def run_tool_call(tc: dict) -> str:
+        decision = guard(tc) if guard else None
+        if isinstance(decision, str):
+            return f'{tc["name"]}: {decision}'
+        args = decision if isinstance(decision, dict) else tc['args']
         tool_fn = tools_by_name.get(tc['name'])
         if tool_fn is None:
-            outputs.append(f'{tc["name"]}: невідомий інструмент')
-            continue
+            return f'{tc["name"]}: невідомий інструмент'
         try:
-            outputs.append(f'{tc["name"]}: {tool_fn.invoke(tc["args"])}')
+            return f'{tc["name"]}: {tool_fn.invoke(args)}'
         except Exception as e:  # noqa: BLE001 — помилка інструмента не має валити граф
-            outputs.append(f'{tc["name"]}: помилка — {e}')
-    return outputs
+            return f'{tc["name"]}: помилка — {e}'
 
+    def executor_node(state: PlanExecuteState) -> dict:
+        """Виконує поточний крок плану."""
+        step_idx = state['current_step']
+        plan = state['plan']
+        if step_idx >= len(plan):
+            return {'completed': True}
 
-def executor_node(state: PlanExecuteState) -> dict:
-    """Виконує поточний крок плану."""
-    step_idx = state['current_step']
-    plan = state['plan']
-    if step_idx >= len(plan):
-        return {'completed': True}
+        step = plan[step_idx]
+        response = executor_llm.invoke(
+            f'Ціль: {state.get("goal", "")}\n'
+            f'Виконай цей крок: {step}\n'
+            f'Попередні результати:\n{_format_results(state.get("results", []))}'
+        )
 
-    step = plan[step_idx]
-    response = executor_llm.invoke(
-        f'Ціль: {state.get("goal", "")}\n'
-        f'Виконай цей крок: {step}\n'
-        f'Попередні результати:\n{_format_results(state.get("results", []))}'
-    )
+        # Збираємо результати всіх tool calls, а не лише останнього
+        result = '\n'.join(map(run_tool_call, response.tool_calls)) if response.tool_calls else response.text
 
-    # Збираємо результати всіх tool calls, а не лише останнього
-    result = '\n'.join(_run_tool_calls(response.tool_calls)) if response.tool_calls else response.text
+        # results має reducer operator.add, тож повертаємо лише новий запис
+        entry = f'Крок "{step}": {result}'
+        return {
+            'current_step': step_idx + 1,
+            'results': [entry],
+            'messages': [AIMessage(content=entry)],
+        }
 
-    entry = f'Крок "{step}": {result}'
-    return {
-        'current_step': step_idx + 1,
-        'results': [entry],
-        'messages': [AIMessage(content=entry)],
-    }
+    return executor_node
 
 
 # ── Replanner Node ───────────────────────────────────────────────
@@ -188,15 +209,23 @@ def should_end(state: PlanExecuteState) -> Literal['executor', '__end__']:
 
 
 # ── Граф ─────────────────────────────────────────────────────────
-graph = StateGraph(PlanExecuteState)
-graph.add_node('planner', planner_node)
-graph.add_node('executor', executor_node)
-graph.add_node('replanner', replanner_node)
+def build_graph(planner, executor) -> StateGraph:
+    """Зібрати граф planner → executor → replanner → (executor | END)."""
+    graph = StateGraph(PlanExecuteState)
+    graph.add_node('planner', planner)
+    graph.add_node('executor', executor)
+    graph.add_node('replanner', replanner_node)
 
-graph.add_edge(START, 'planner')
-graph.add_edge('planner', 'executor')
-graph.add_edge('executor', 'replanner')
-graph.add_conditional_edges('replanner', should_end)
+    graph.add_edge(START, 'planner')
+    graph.add_edge('planner', 'executor')
+    graph.add_edge('executor', 'replanner')
+    graph.add_conditional_edges('replanner', should_end)
+    return graph
+
+
+planner_node = make_planner(AGENT_TOOLS)
+executor_node = make_executor(AGENT_TOOLS)
+graph = build_graph(planner_node, executor_node)
 
 app = graph.compile()
 
