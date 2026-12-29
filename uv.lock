@@ -274,6 +274,19 @@ wheels = [
 ]
 
 [[package]]
+name = "cattrs"
+version = "26.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/23/75/e72b839c3dc869c990b4842f3dba730bdcdf5215f68fc7955edf849a1792/cattrs-26.2.1.tar.gz", hash = "sha256:679132bfdc225c5ee40c024fc42519954767c387f950dc6751946c586bccdc6d", size = 525617, upload-time = "2026-09-26T20:53:21.114Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e8/cf/22794a399d99480486120e26e879ef008e21f5e85274c2ed591d568bb326/cattrs-26.2.1-py3-none-any.whl", hash = "sha256:a12aaa3453dc8f633a815293179f08b7421ed18d2575c459c3c736f840beac24", size = 74843, upload-time = "2026-09-26T20:53:19.767Z" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
@@ -458,6 +471,15 @@ wheels = [
 ]
 
 [[package]]
+name = "defusedxml"
+version = "0.7.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/d5/c66da9b79e5bdb124974bfe172b4daf3c984ebd9c2a06e2b8a4dc7331c72/defusedxml-0.7.1.tar.gz", hash = "sha256:1bb3032db185915b62d7c6209c5a8792be6a32ab2fedacc84e01b52c51aa3e69", size = 75520, upload-time = "2021-03-08T10:59:26.269Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl", hash = "sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61", size = 25604, upload-time = "2021-03-08T10:59:24.45Z" },
+]
+
+[[package]]
 name = "distro"
 version = "1.9.0"
 source = { registry = "https://pypi.org/simple" }
@@ -593,6 +615,7 @@ source = { editable = "." }
 dependencies = [
     { name = "chromadb" },
     { name = "dotenv" },
+    { name = "kerykeion" },
     { name = "langchain" },
     { name = "langchain-core" },
     { name = "langchain-openai" },
@@ -605,6 +628,7 @@ dependencies = [
 requires-dist = [
     { name = "chromadb", specifier = ">=1.5.9" },
     { name = "dotenv", specifier = ">=0.9.9" },
+    { name = "kerykeion", specifier = ">=6.1.2" },
     { name = "langchain", specifier = ">=1.7.0" },
     { name = "langchain-core", specifier = ">=1.9.5" },
     { name = "langchain-openai", specifier = ">=1.8.10" },
@@ -1005,6 +1029,27 @@ wheels = [
 ]
 
 [[package]]
+name = "kerykeion"
+version = "6.1.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "libephemeris" },
+    { name = "pydantic" },
+    { name = "requests" },
+    { name = "requests-cache" },
+    { name = "simple-ascii-tables" },
+    { name = "svg-polish" },
+    { name = "typing-extensions" },
+    { name = "tzdata" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/43/33/60cc3587e7fc65bb66a8a973450ad649840ab91a7678820b25d90491ed00/kerykeion-6.1.2.tar.gz", hash = "sha256:171d1960664ce241d1b4e74e01071be18d97b21bc56b5584053733cfdfb5f806", size = 818172, upload-time = "2026-12-15T10:31:25.877Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c5/79/e76834fab415f3b6980b638e32314e896ff297b8c2483ad91db64dbd8346/kerykeion-6.1.2-py3-none-any.whl", hash = "sha256:37e39dde151d24bb85dae447367faad5c5a2b235e08fc69063cd705dce631fcc", size = 881066, upload-time = "2026-12-15T10:31:21.981Z" },
+]
+
+[[package]]
 name = "kubernetes"
 version = "37.0.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1189,6 +1234,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/9f/c8/18d24afc9844eaf12ba127dfe401ef37b4b0626fa8fc0fbdcfe4d796aff1/langsmith-0.17.0.tar.gz", hash = "sha256:fd30b7a7ead0acb29dc519bcb0ecdd77dd7374c264a7c3f5b88f6c8ecf475d20", size = 5269398, upload-time = "2026-12-16T03:02:19.868Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/17/5f/69364d9d403dc6ed7987571e7c93748b204dcb3c0f34e2b7e989b8e8136b/langsmith-0.17.0-py3-none-any.whl", hash = "sha256:70da2b721fe14ee06b7d1a4928a6198c1d3bf3f4d816e68cf6a7f7b2676398f6", size = 1188343, upload-time = "2026-12-16T03:02:17.158Z" },
+]
+
+[[package]]
+name = "libephemeris"
+version = "4.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ad/8e/7212cfb7cf2204048768273869bd057bef5df82c08683886c6e7169a8010/libephemeris-4.2.0.tar.gz", hash = "sha256:d75b2eeea9892fbc4330f6bb5e06d25c4049b4629eab4fd0bacda441b3ad9000", size = 15535104, upload-time = "2026-12-15T09:26:31.377Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/35/34/cc4983d9ebe05ff6dc5185d259fc4711e1673bb98bdd88d97ad0f555953b/libephemeris-4.2.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:c7b702738e19cd202e13d18256c3d007eca0d774bd07ae8b28071b21a6f59cc1", size = 16911451, upload-time = "2026-12-15T09:26:09.944Z" },
+    { url = "https://files.pythonhosted.org/packages/82/0e/9d7bc36aad7fabadf08cc05122fb465b3a7c36dd40064ca0233bd169c101/libephemeris-4.2.0-cp312-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:b76435c512a6b9978448cfcb706cc4265fce7eb3ec46447a38bb3a2907a3dfc5", size = 17340813, upload-time = "2026-12-15T09:26:14.996Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/31/f6ef24c03aab6a328e521b5b53ade54a41f1d4ce1cdb251fa3de3ca3429c/libephemeris-4.2.0-cp312-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:0eff171521f9f2e427337a619dfd6a6e338547b95da8c5aa7b0b2459640111c1", size = 17548235, upload-time = "2026-12-15T09:26:20.725Z" },
+    { url = "https://files.pythonhosted.org/packages/60/ee/ed9e2787b14214daf98801f812c5805afba76d18c199dc0d580e1993092d/libephemeris-4.2.0-cp312-abi3-win_amd64.whl", hash = "sha256:40583ce8d1a00d749c8829681e553c010c9ad4ffd0c7fe7324e0ddb36ceb7870", size = 17074095, upload-time = "2026-12-15T09:26:26.174Z" },
 ]
 
 [[package]]
@@ -1790,6 +1850,15 @@ wheels = [
 ]
 
 [[package]]
+name = "platformdirs"
+version = "4.16.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b8/8d/c3b0840a40572d99481fdec63432d5c628be59b9757f1c94252c6196a8b6/platformdirs-4.16.0.tar.gz", hash = "sha256:95b650a05a7ff99a7b1dc618e19ae3fd4711431d0bd42fef3ece7d4014b6a2ef", size = 90767, upload-time = "2026-12-18T00:04:30.806Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f3/6a/0fa5bfa0587d7d9285b6d07bfbd1b27bd73cfd934119bd58998e77550c4d/platformdirs-4.16.0-py3-none-any.whl", hash = "sha256:b1e850499b77dd0c1d949a34c72f54efa964c59e66eb94bcc9ea05ceeb33dc18", size = 95660, upload-time = "2026-12-18T00:04:29.487Z" },
+]
+
+[[package]]
 name = "propcache"
 version = "0.5.4"
 source = { registry = "https://pypi.org/simple" }
@@ -2362,6 +2431,23 @@ wheels = [
 ]
 
 [[package]]
+name = "requests-cache"
+version = "1.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+    { name = "cattrs" },
+    { name = "platformdirs" },
+    { name = "requests" },
+    { name = "url-normalize" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3a/4a/dd4e250e3d3179e31acb407642f5d36ebbd9b9805cf5d6144e91c48f4db4/requests_cache-1.4.0.tar.gz", hash = "sha256:7d79041362dbe07d407ea467f7a5429181a1a6dc31c14dc12c7db0734d9f12bb", size = 121478, upload-time = "2026-12-16T23:13:16.968Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/aa/28/ec8c281cf59cc378608a44633fbd6de829add3065582ad1f512cff48b86c/requests_cache-1.4.0-py3-none-any.whl", hash = "sha256:f5c262b2ed7004c87aa426d4b01c6db07982779bc237fb6549bd29914d40eed2", size = 78139, upload-time = "2026-12-16T23:13:15.514Z" },
+]
+
+[[package]]
 name = "requests-oauthlib"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2490,6 +2576,15 @@ wheels = [
 ]
 
 [[package]]
+name = "simple-ascii-tables"
+version = "1.0.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/88/56/85f6f883beadf95b7c77d521b6c3849936ca057d6fdafdd9379a3f6ab41d/simple_ascii_tables-1.0.1.tar.gz", hash = "sha256:33a0d8f31f562084b614091d7c8f70897d23a03806796765039254984efe383a", size = 9502, upload-time = "2025-01-23T19:36:32.614Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/3b/5152b2dd6e2b0be9945f554078b5329bf89b526fe70e9be15b879c2f7b91/simple_ascii_tables-1.0.1-py3-none-any.whl", hash = "sha256:b67941c6e6262900b288700afae6eabaac16b1899a30e5f00cb203ff5aecfe11", size = 11106, upload-time = "2025-01-23T19:36:30.562Z" },
+]
+
+[[package]]
 name = "sniffio"
 version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2508,6 +2603,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/00/d4/f2b936d3bdc38eadcbd2a87875815db36430fab0363182ba5d12cd8e0b51/sqlite_vec-0.1.9-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:4e921e592f24a5f9a18f590b6ddd530eb637e2d474e3b1972f9bbeb773aa3cb9", size = 160076, upload-time = "2026-03-31T08:02:33.796Z" },
     { url = "https://files.pythonhosted.org/packages/6f/ad/6afd073b0f817b3e03f9e37ad626ae341805891f23c74b5292818f49ac63/sqlite_vec-0.1.9-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux1_x86_64.whl", hash = "sha256:1515727990b49e79bcaf75fdee2ffc7d461f8b66905013231251f1c8938e7786", size = 163388, upload-time = "2026-03-31T08:02:34.888Z" },
     { url = "https://files.pythonhosted.org/packages/42/89/81b2907cda14e566b9bf215e2ad82fc9b349edf07d2010756ffdb902f328/sqlite_vec-0.1.9-py3-none-win_amd64.whl", hash = "sha256:4a28dc12fa4b53d7b1dced22da2488fade444e96b5d16fd2d698cd670675cf32", size = 292804, upload-time = "2026-03-31T08:02:36.035Z" },
+]
+
+[[package]]
+name = "svg-polish"
+version = "1.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "defusedxml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0a/5a/0b342a2b53ca1ac973f1c9ef47af58c632d424ded27e8a332ba3d910cc63/svg_polish-1.0.1.tar.gz", hash = "sha256:3ab8ac949641b04ed86d87eaa301c0b4d406c53114a327a19564e9963da941ed", size = 211262, upload-time = "2026-11-06T19:46:59.807Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/95/a3/a37eb8bf340eaca79e7458a3cead520f147fc8d705ad2be0a7b083ee497e/svg_polish-1.0.1-py3-none-any.whl", hash = "sha256:440bf10dcf93166b48c9d774e38bfba60a7a776fafb4ed2a09430c5e9a31d8f2", size = 122410, upload-time = "2026-11-06T19:46:55.69Z" },
 ]
 
 [[package]]
@@ -2665,6 +2772,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
+]
+
+[[package]]
+name = "url-normalize"
+version = "4.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "idna" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/34/31/a861ee3307827bdc21a530d9038344e0cc23c901a436ab2307b482807872/url_normalize-4.1.0.tar.gz", hash = "sha256:3e689a0a37ca780e60c119b8d17b104780da207f05e4dbb3aaffaab8cf9de2ba", size = 101375, upload-time = "2026-12-27T21:07:10.872Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/41/a65a92e7d4ce3215d751a8edc1863db1ed62c5c5373aff8f7c7df1ce5ad8/url_normalize-4.1.0-py3-none-any.whl", hash = "sha256:19838b41278ef99dcf017ce681abf8a90f2e7767a756670e2055114be78c331a", size = 39246, upload-time = "2026-12-27T21:07:10.092Z" },
 ]
 
 [[package]]

@@ -1,26 +1,25 @@
 """І
 Чотири tools: координати міста, натальна карта, соляр, лунар.
-LLM та граф тут немає: вони живуть в agent.py.
+LLM та граф тут немає, бо вони в plan_execute.py. Цей файл лише для демонстрації та unit-тестів.
 """
 
 import json as jsonlib
-import os
 from datetime import datetime as DateTime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
-from dotenv import load_dotenv
+from kerykeion import (
+    AstrologicalSubjectFactory,
+    AstrologicalSubjectModel,
+    ChartDataFactory,
+    KerykeionException,
+    PlanetaryReturnFactory,
+    to_context,
+)
 from langchain_core.tools import tool
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-load_dotenv()
-
-# ── Налаштування API ─────────────────────────────────────────────
-BASE_URL = 'https://astrologer.p.rapidapi.com/api/v6'
-RAPIDAPI_HOST = 'astrologer.p.rapidapi.com'
-PATH_NATAL = 'context/birth-chart'
-PATH_SOLAR_RETURN = 'context/solar-return'
-PATH_LUNAR_RETURN = 'context/lunar-return'
+# ── Налаштування ─────────────────────────────────────────────────
 REQUEST_TIMEOUT_SECONDS = 30
 
 GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
@@ -199,72 +198,51 @@ class LocationInput(BaseModel):
         return value.upper()
 
 
-# ── Робота з API ─────────────────────────────────────────────────
-class AstroApiError(Exception):
-    """Помилка звернення до астрологічного API."""
-
-
+# ── Розрахунки через kerykeion ───────────────────────────────────
 def build_subject(name: str, city: str, birth_datetime: DateTime,
                   latitude: float, longitude: float, timezone: str,
-                  nation: str | None = None) -> dict:
-    """Зібрати блок subject для тіла запиту."""
-    subject = {
-        'name': name,
-        'year': birth_datetime.year,
-        'month': birth_datetime.month,
-        'day': birth_datetime.day,
-        'hour': birth_datetime.hour,
-        'minute': birth_datetime.minute,
-        'city': city,
-        'longitude': longitude,
-        'latitude': latitude,
-        'timezone': timezone,
-    }
-    # Без nation API підставляє "GB"; на розрахунки це не впливає, але псує опис карти
-    if nation:
-        subject['nation'] = nation
-    return subject
+                  nation: str | None = None) -> AstrologicalSubjectModel:
+    """Створити суб'єкт kerykeion (офлайн: координати й пояс передаємо самі)."""
+    return AstrologicalSubjectFactory.from_birth_data(
+        name=name,
+        year=birth_datetime.year,
+        month=birth_datetime.month,
+        day=birth_datetime.day,
+        hour=birth_datetime.hour,
+        minute=birth_datetime.minute,
+        city=city,
+        nation=nation,
+        lng=longitude,
+        lat=latitude,
+        tz_str=timezone,
+        online=False,
+        suppress_geonames_warning=True,
+    )
 
 
-def make_request(path: str, payload: dict) -> dict:
-    """Виконати POST-запит до API та повернути JSON або кинути AstroApiError."""
-    api_key = os.getenv('RAPIDAPI_KEY')
-    if not api_key:
-        raise AstroApiError('Не задано RAPIDAPI_KEY')
-
-    headers = {
-        'X-RapidAPI-Key': api_key,
-        'X-RapidAPI-Host': RAPIDAPI_HOST,
-        'Content-Type': 'application/json',
-    }
-
-    try:
-        response = requests.post(
-            f'{BASE_URL}/{path}', headers=headers, json=payload,
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
-    except requests.RequestException as error:
-        raise AstroApiError(f'Запит не виконано: {error}')
-
-    if not response.ok:
-        raise AstroApiError(f'API повернув {response.status_code}: {response.text[:300]}')
-
-    try:
-        return response.json()
-    except ValueError:
-        raise AstroApiError('API повернув не JSON')
+def build_return_factory(subject: AstrologicalSubjectModel) -> PlanetaryReturnFactory:
+    """Фабрика соляра/лунара в місці народження."""
+    return PlanetaryReturnFactory(
+        subject,
+        city=subject.city,
+        nation=subject.nation,
+        lng=subject.lng,
+        lat=subject.lat,
+        tz_str=subject.tz_str,
+        online=False,
+    )
 
 
-def call_api(path: str, payload: dict) -> str:
-    """Викликати API та повернути рядок: дані карти або зрозумілий опис помилки.
+def safe_calculate(calculate) -> str:
+    """Виконати розрахунок і повернути XML-контекст або зрозумілий опис помилки.
 
     Помилку повертаємо текстом, а не винятком, щоб агент побачив її
     як Observation і міг відреагувати.
     """
     try:
-        return jsonlib.dumps(make_request(path, payload), ensure_ascii=False)
-    except AstroApiError as error:
-        return f'ПОМИЛКА API: {error}'
+        return calculate()
+    except (KerykeionException, ValueError) as error:
+        return f'ПОМИЛКА РОЗРАХУНКУ: {error}'
 
 
 # ── Tools ────────────────────────────────────────────────────────
@@ -331,10 +309,14 @@ def get_natal(name: str, city: str, birth_datetime: DateTime,
     Приклад запиту: "Розкажи про мою натальну карту".
 
     Returns:
-        JSON-рядок з описом натальної карти або рядок "ПОМИЛКА API: ...".
+        XML-рядок з описом натальної карти (планети, доми, аспекти,
+        розподіл стихій і якостей) або рядок "ПОМИЛКА РОЗРАХУНКУ: ...".
     """
-    subject = build_subject(name, city, birth_datetime, latitude, longitude, timezone, nation)
-    return call_api(PATH_NATAL, {'subject': subject})
+    def calculate() -> str:
+        subject = build_subject(name, city, birth_datetime, latitude, longitude, timezone, nation)
+        return to_context(ChartDataFactory.create_natal_chart_data(subject))
+
+    return safe_calculate(calculate)
 
 
 @tool(args_schema=SolarReturnInput)
@@ -352,11 +334,15 @@ def get_solar_return(name: str, city: str, birth_datetime: DateTime,
     Приклад запиту: "Що мене чекає у 2026 році?".
 
     Returns:
-        JSON-рядок з описом соляра або рядок "ПОМИЛКА API: ...".
+        XML-рядок з описом соляра або рядок "ПОМИЛКА РОЗРАХУНКУ: ...".
     """
-    subject = build_subject(name, city, birth_datetime, latitude, longitude, timezone, nation)
-    payload = {'subject': subject, 'year': return_year or DateTime.now().year}
-    return call_api(PATH_SOLAR_RETURN, payload)
+    def calculate() -> str:
+        subject = build_subject(name, city, birth_datetime, latitude, longitude, timezone, nation)
+        year = return_year or DateTime.now().year
+        solar = build_return_factory(subject).next_return_from_date(year, 1, 1, return_type='Solar')
+        return to_context(solar)
+
+    return safe_calculate(calculate)
 
 
 @tool(args_schema=LunarReturnInput)
@@ -374,16 +360,17 @@ def get_lunar_return(name: str, city: str, birth_datetime: DateTime,
     Приклад запиту: "Який у мене буде грудень?".
 
     Returns:
-        JSON-рядок з описом лунара або рядок "ПОМИЛКА API: ...".
+        XML-рядок з описом лунара або рядок "ПОМИЛКА РОЗРАХУНКУ: ...".
     """
-    now = DateTime.now()
-    subject = build_subject(name, city, birth_datetime, latitude, longitude, timezone, nation)
-    payload = {
-        'subject': subject,
-        'year': return_year or now.year,
-        'month': return_month or now.month,
-    }
-    return call_api(PATH_LUNAR_RETURN, payload)
+    def calculate() -> str:
+        now = DateTime.now()
+        subject = build_subject(name, city, birth_datetime, latitude, longitude, timezone, nation)
+        lunar = build_return_factory(subject).next_return_from_date(
+            return_year or now.year, return_month or now.month, 1, return_type='Lunar',
+        )
+        return to_context(lunar)
+
+    return safe_calculate(calculate)
 
 
 ASTRO_TOOLS = [get_location, get_natal, get_solar_return, get_lunar_return]
@@ -442,7 +429,7 @@ def run_validation_tests() -> None:
 
 
 def run_tool_demo() -> None:
-    """Окремий виклик кожного tool. Потребує RAPIDAPI_KEY."""
+    """Окремий виклик кожного tool (get_location потребує інтернету)."""
     print('Виклики tools:')
     print(f'  get_location: {get_location.invoke({"city": "Lviv", "country_code": "UA"})}')
     print(f'  get_location: {get_location.invoke({"city": "Qwertyuiopgrad"})}')
