@@ -65,6 +65,12 @@ def _format_results(results: list[str]) -> str:
     return '\n'.join(results) if results else '—'
 
 
+def _task(state: PlanExecuteState) -> str:
+    """Вихідний запит користувача (перше повідомлення): у ньому дані народження для tools."""
+    messages = state.get('messages') or []
+    return messages[0].content if messages else ''
+
+
 # ── Planner Node ─────────────────────────────────────────────────
 def make_planner(agent_tools: list) -> Callable[[PlanExecuteState], dict]:
     """Створити planner, який бачить у промпті переданий список tools."""
@@ -125,6 +131,7 @@ def make_executor(agent_tools: list, guard: ToolGuard | None = None) -> Callable
 
         step = plan[step_idx]
         response = executor_llm.invoke(
+            f'Задача користувача: <<<{_task(state)}>>>\n'
             f'Ціль: {state.get("goal", "")}\n'
             f'Виконай цей крок: {step}\n'
             f'Попередні результати:\n{_format_results(state.get("results", []))}'
@@ -174,6 +181,7 @@ def replanner_node(state: PlanExecuteState) -> dict:
         }
 
     decision = replanner_llm.invoke(
+        f'Задача користувача: <<<{_task(state)}>>>\n'
         f'Ціль: {state.get("goal", "")}\n'
         f'Виконані кроки: {plan[:step_idx]}\n'
         f'Результати:\n{_format_results(state.get("results", []))}\n'
